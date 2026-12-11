@@ -21,7 +21,6 @@
 /*
     TODO:
     - migrate mapping to global settings
-    - selectable cv output meters or revert to raw counts
     - show icons for axis/button input type
 */
 
@@ -38,17 +37,6 @@ class JoyStyx : public HemisphereApplet {
         }
         const uint8_t* applet_icon() { return PhzIcons::gamepad; }
 
-        enum JoyStyxCursor {
-            OUTPUT1,
-            OUTPUT2,
-            MAP_INDEX,
-            MAP_FUNCTION,
-            GP_INPUT,
-            GAMEPAD_INFO,
-
-            CURSOR_LAST = GAMEPAD_INFO
-        };
-
         void Start() {
             param[OUTPUT1] = 0;
             param[OUTPUT2] = 1;
@@ -64,7 +52,7 @@ class JoyStyx : public HemisphereApplet {
             if (reset) sh_latch = false;
 
             ForEachChannel(ch) {
-                CONSTRAIN(param[ch], 0, gs.gamepad->button_count + gs.gamepad->axis_count-1);  // in case a new controller is plugged in
+                CONSTRAIN(param[ch], 0, gs.gamepad->button_count + gs.gamepad->axis_count - 1);  // in case a new controller is plugged in
             };
 
             if (learn > -1) {
@@ -72,15 +60,16 @@ class JoyStyx : public HemisphereApplet {
                     last_changed = gs.last_changed;
                     param[learn] = last_changed;
                     learn = -1;
+                    CursorToggle();
                 }
             } else {
                 ForEachChannel(ch) {
-                    if (param[ch] > gs.gamepad->button_count-1) {
+                    if (param[ch] > gs.gamepad->button_count - 1) {
                         if (!sh_latch || sample) cv[ch] = gs.axis[param[ch] - gs.gamepad->button_count];
                         Out(ch, constrain(cv[ch] + In(ch), HEMISPHERE_MIN_CV, HEMISPHERE_MAX_CV));
                     } else {
                         if (!sh_latch || sample) cv[ch] = (gs.button_mask & (1 << param[ch])) != 0;
-                        GateOut(ch, (In(ch) > HEMISPHERE_3V_CV) || cv[ch]);
+                        GateOut(ch, (In(ch) > HS::GATE_THRESHOLD) || cv[ch]);
                     }
                 }
             }
@@ -90,14 +79,24 @@ class JoyStyx : public HemisphereApplet {
             DrawInterface();
         }
 
-        void AuxButton() {
-            if (learn == -1) {
-                learn = cursor;
-                last_changed = gs.last_changed;
-            } else {
-                learn = -1;
-            }
+        uint64_t OnDataRequest() {
+            uint64_t data = 0;
+            Pack(data, PackLocation {0,8}, param[0]);
+            Pack(data, PackLocation {8,8}, param[1]);
+            return data;
         }
+
+        void OnDataReceive(uint64_t data) {
+            param[0] = constrain(Unpack(data, PackLocation {0,8}), 0, gs.gamepad->button_count + gs.gamepad->axis_count - 1);
+            param[1] = constrain(Unpack(data, PackLocation {8,8}), 0, gs.gamepad->button_count + gs.gamepad->axis_count - 1);
+        }
+
+        void OnButtonPress() {
+            // if (cursor == METER)
+            //     raw_meter = !raw_meter;
+            // else
+                CursorToggle();
+        };
 
         void OnEncoderMove(int direction) {
             if (!EditMode()) {
@@ -138,16 +137,13 @@ class JoyStyx : public HemisphereApplet {
             }
         }
 
-        uint64_t OnDataRequest() {
-            uint64_t data = 0;
-            Pack(data, PackLocation {0,8}, param[0]);
-            Pack(data, PackLocation {8,8}, param[1]);
-            return data;
-        }
-
-        void OnDataReceive(uint64_t data) {
-            param[0] = constrain(Unpack(data, PackLocation {0,8}), 0, gs.gamepad->button_count + gs.gamepad->axis_count - 1);
-            param[1] = constrain(Unpack(data, PackLocation {8,8}), 0, gs.gamepad->button_count + gs.gamepad->axis_count - 1);
+        void AuxButton() {
+            if (learn == -1) {
+                learn = cursor;
+                last_changed = gs.last_changed;
+            } else {
+                learn = -1;
+            }
         }
 
     protected:
@@ -184,18 +180,39 @@ class JoyStyx : public HemisphereApplet {
         }
 
     private:
+        enum JoyStyxCursor {
+            OUTPUT1,
+            OUTPUT2,
+            // METER,
+            MAP_INDEX,
+            MAP_FUNCTION,
+            GP_INPUT,
+            GAMEPAD_INFO,
+
+            CURSOR_LAST = GAMEPAD_INFO
+        };
+
         int cursor;
         int cv[2] = {0, 0};
-        uint8_t param[CURSOR_LAST+1];
+        uint8_t param[CURSOR_LAST + 1];
+        bool raw_meter = 0;
         int learn = -1;
         uint32_t last_changed = 0;
         bool sh_latch = false;
 
         void DrawInterface() {
-            if (cursor <= OUTPUT2) DrawOutputs();
+            if (cursor < MAP_INDEX) DrawOutputs();
             // else if (cursor < GAMEPAD_INFO) DrawMappingConfig();
             // else DrawGamepadInfo();
             else DrawMappingConfig();
+        }
+
+        void DrawMeter(int cv, int ypos, int height = 1) {
+            // positive values extend bars from left side of screen to the right
+            // negative values go from right side to left
+            int max_length = 60;
+            int length = ProportionCV(abs(cv), max_length);
+            gfxRect(2 + (cv < 0) * (max_length - length), ypos, length, height);
         }
 
         void DrawOutputs() {
@@ -207,17 +224,27 @@ class JoyStyx : public HemisphereApplet {
                 gfxPrint((learn == ch) ? "Learn" : getOutputLabel(ch));
                 y += ROW_HEIGHT;
             }
-            gfxPrint(1, y, cv[0]); gfxPrint(32, y, cv[1]);
+            ForEachChannel(ch) {
+                if (raw_meter) {
+                    gfxPrint(ch*31 + 1, y, cv[ch]);
+                } else {
+                    int out = (param[ch] <= gs.gamepad->button_count - 1) ? cv[ch] * HEMISPHERE_MAX_CV : cv[ch];
+                    DrawMeter(out, y + ch*6 + 1, 4);
+                }
+            }
             y += ROW_HEIGHT;
-            gfxPrint(1, y+6, gs.gamepad->type_name);
-            gfxCursor(7*2, 23 + cursor * ROW_HEIGHT, 49);
+            gfxPrint(1, y + 6, gs.gamepad->type_name);
+            // if (cursor == METER)
+            //     gfxInvert(1, 38, 62, ROW_HEIGHT);
+            // else
+                gfxCursor(7 * 2, 23 + cursor * ROW_HEIGHT, 49);
         }
 
         void DrawMappingConfig() {
             const int ROW_HEIGHT = 14;
             int y = ROW_HEIGHT;
             gfxPrint(1, y, "Map: ");
-            gfxPrint(OC::Strings::cv_input_names_none[3*32 + param[MAP_INDEX] + 1]);  // ADC_CHANNEL_COUNT + DAC_CHANNEL_COUNT + MIDIMAP_MAX + param[MAP_INDEX] + 1]);
+            gfxPrint(OC::Strings::cv_input_names_none[3 * 32 + param[MAP_INDEX] + 1]);  // ADC_CHANNEL_COUNT + DAC_CHANNEL_COUNT + MIDIMAP_MAX + param[MAP_INDEX] + 1]);
             y += ROW_HEIGHT;
             gfxPrint(1, y, "Fn:  ");
             switch (gs.mapping[param[MAP_INDEX]].function) {
@@ -241,7 +268,7 @@ class JoyStyx : public HemisphereApplet {
             }
             y += ROW_HEIGHT;
             gfxPrint(1, y, "In:  "); gfxPrint(parseMapInput(gs.mapping[param[MAP_INDEX]].gamepad_input));
-            gfxCursor(4+7*3, 23 + (cursor - 2) * ROW_HEIGHT, 38);
+            gfxCursor(4 + 7 * 3, 23 + (cursor - MAP_INDEX) * ROW_HEIGHT, 38);
         }
 
         void DrawGamepadInfo() {
