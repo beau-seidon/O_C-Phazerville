@@ -22,8 +22,6 @@
     TODO:
     - handle gaps in button map, to avoid "..."
     - dynamic map of HID controllers from Report Descriptor
-    - use loops over the button and axis ranges, but still need to handle scaling
-    - parseHatSwitch() function to reduce code duplication
 */
 
 #ifdef USB_GAMEPAD
@@ -58,13 +56,9 @@ GamePad UNKNOWN {
         "B1",  "B2",  "B3",  "B4",
         "B5",  "B6",  "B7",  "B8",
         "B9",  "B10", "B11", "B12",
-        "B13", "B14", "B15", "B16",
-        "B17", "B18", "B19", "B20",
-        "B21", "B22", "B23", "B24",
-        "B25", "B26", "B27", "B28",
-        "B29", "B30", "B31", "B32"
+        "B13", "B14", "B15", "B16"
     },
-    .button_count = 32,
+    .button_count = 16,
     .axis_name = (const char*[]){
         "X1",  "X2",  "X3",  "X4",
         "X5",  "X6",  "X7",  "X8",
@@ -82,13 +76,9 @@ GamePad PS3 {  // WIP
         "B1",  "B2",  "B3",  "B4",
         "B5",  "B6",  "B7",  "B8",
         "B9",  "B10", "B11", "B12",
-        "B13", "B14", "B15", "B16",
-        "B17", "B18", "B19", "B20",
-        "B21", "B22", "B23", "B24",
-        "B25", "B26", "B27", "B28",
-        "B29", "B30", "B31", "B32"
+        "B13", "B14", "B15", "B16"
     },
-    .button_count = 32,
+    .button_count = 16,
     .axis_name = (const char*[]){
         "X1",  "X2",  "X3",  "X4",
         "X5",  "X6",  "X7",  "X8",
@@ -435,7 +425,7 @@ void ConvertAxisData(int axis, int value) {
 }
 
 FLASHMEM
-void UpdateAxis(JoystickController &device, const GamePad &gp_type, const int axis_index) {
+void UpdateAxis(JoystickController &device, const GamePad &gp_type, const int axis_index) {  // TODO: make this function readable
     HS::IOFrame &f = HS::frame;
 
     int data = ((2 * gp_type.axis_center - 1) * gp_type.axis_inversion[axis_index])
@@ -475,23 +465,23 @@ void UpdateDpad(JoystickController &device, const GamePad &gp_type, uint32_t &bu
         switch (d) {
             case 0:
                 dpad_state = (data == HatSwitch::UP)
-                        || (data == HatSwitch::UP_RIGHT)
-                        || (data == HatSwitch::LEFT_UP);
+                          || (data == HatSwitch::UP_RIGHT)
+                          || (data == HatSwitch::LEFT_UP);
                 break;
             case 1:
                 dpad_state = (data == HatSwitch::RIGHT)
-                        || (data == HatSwitch::UP_RIGHT)
-                        || (data == HatSwitch::RIGHT_DOWN);
+                          || (data == HatSwitch::UP_RIGHT)
+                          || (data == HatSwitch::RIGHT_DOWN);
                 break;
             case 2:
                 dpad_state = (data == HatSwitch::DOWN)
-                        || (data == HatSwitch::RIGHT_DOWN)
-                        || (data == HatSwitch::DOWN_LEFT);
+                          || (data == HatSwitch::RIGHT_DOWN)
+                          || (data == HatSwitch::DOWN_LEFT);
                 break;
             case 3:
                 dpad_state = (data == HatSwitch::LEFT)
-                        || (data == HatSwitch::DOWN_LEFT)
-                        || (data == HatSwitch::LEFT_UP);
+                          || (data == HatSwitch::DOWN_LEFT)
+                          || (data == HatSwitch::LEFT_UP);
                 break;
         }
         buttons = (buttons & ~(1 << gp_type.dpad_shift_map[d])) | ((dpad_state & 1) << gp_type.dpad_shift_map[d]);

@@ -790,6 +790,10 @@ public:
           DrawMidiRouting(config_cursor - MIDI_THRU_SERIAL);
           break;
 
+        case GAMEPAD_MAPS_PAGE:
+          DrawGamepadMaps(config_cursor - GAMEPADMAP1);
+          break;
+
         case SHOWHIDE_APPLETS:
           DrawAppletList();
           break;
@@ -828,6 +832,8 @@ public:
           PokePopup(QUANTIZER_POPUP);
         else if (HS::midi_edit)
           PokePopup(MIDI_POPUP);
+        else if (HS::gp_edit)
+          PokePopup(GAMEPAD_POPUP);
 
         // --- Popups & Overlays
         // draws on whatever screen we ended up on
@@ -1030,6 +1036,10 @@ public:
           HS::MEditEncoderMove(h, increment);
           return;
         }
+        if (HS::gp_edit) {
+          HS::GPEditEncoderMove(h, increment);
+          return;
+        }
 
         if (clock_overlay) {
           if (h == LEFT_HEMISPHERE)
@@ -1107,7 +1117,8 @@ public:
       else if (config_cursor < QUANT1) config_page = INPUT_SETTINGS;
       else if (config_cursor < MIDIMAP1) config_page = QUANTIZER_SETTINGS;
       else if (config_cursor < MIDI_THRU_SERIAL) config_page = MIDI_MAPS_PAGE;
-      else if (config_cursor < SHOWHIDELIST) config_page = MIDI_ROUTING_PAGE;
+      else if (config_cursor < GAMEPADMAP1) config_page = MIDI_ROUTING_PAGE;
+      else if (config_cursor < SHOWHIDELIST) config_page = GAMEPAD_MAPS_PAGE;
       else config_page = LAST_PAGE;
     }
     void ToggleConfigMenu() {
@@ -1231,6 +1242,7 @@ private:
       QUANTIZER_SETTINGS,
       MIDI_MAPS_PAGE,
       MIDI_ROUTING_PAGE,
+      GAMEPAD_MAPS_PAGE,
       SHOWHIDE_APPLETS,
 
       LAST_PAGE = SHOWHIDE_APPLETS
@@ -1280,10 +1292,20 @@ private:
         MIDI_MSGRX_SERIAL, MIDI_MSGRX_USBDEV, MIDI_MSGRX_USBHOST1, MIDI_MSGRX_USBHOST2,
         MIDI_MSGTX_SERIAL, MIDI_MSGTX_USBDEV, MIDI_MSGTX_USBHOST1, MIDI_MSGTX_USBHOST2,
 
+        // Gamepad Mappings
+        GAMEPADMAP1, GAMEPADMAP2, GAMEPADMAP3, GAMEPADMAP4,
+        GAMEPADMAP5, GAMEPADMAP6, GAMEPADMAP7, GAMEPADMAP8,
+        GAMEPADMAP9, GAMEPADMAP10, GAMEPADMAP11, GAMEPADMAP12,
+        GAMEPADMAP13, GAMEPADMAP14, GAMEPADMAP15, GAMEPADMAP16,
+        GAMEPADMAP17, GAMEPADMAP18, GAMEPADMAP19, GAMEPADMAP20,
+        GAMEPADMAP21, GAMEPADMAP22, GAMEPADMAP23, GAMEPADMAP24,
+        GAMEPADMAP25, GAMEPADMAP26, GAMEPADMAP27, GAMEPADMAP28,
+        GAMEPADMAP29, GAMEPADMAP30, GAMEPADMAP31, GAMEPADMAP32,
+
         // Applet visibility (dummy position)
         SHOWHIDELIST,
 
-        MAX_CURSOR = MIDI_MSGTX_USBHOST2
+        MAX_CURSOR = GAMEPADMAP32
     };
 
     FLASHMEM void Randomizer(bool audio = false) {
@@ -1356,7 +1378,7 @@ private:
             config_page += dir;
             config_page = constrain(config_page, LOADSAVE_POPUP, LAST_PAGE);
 
-            const int cursorpos[] = { 0, LOAD_PRESET, TRIG_LENGTH, TRIGMAP1, QUANT1, MIDIMAP1, MIDI_THRU_SERIAL, SHOWHIDELIST };
+            const int cursorpos[] = { 0, LOAD_PRESET, TRIG_LENGTH, TRIGMAP1, QUANT1, MIDIMAP1, MIDI_THRU_SERIAL, GAMEPADMAP1, SHOWHIDELIST };
             config_cursor = cursorpos[config_page];
           } else if (config_page == SHOWHIDE_APPLETS) {
             showhide_cursor.Scroll(dir);
@@ -1581,12 +1603,21 @@ private:
             } else // right encoder toggles current
               HS::showhide_applet(showhide_cursor.cursor_pos());
             break;
-          default: {
-            // I'm not going to paste 32 different MIDI cursor positions so it's just the default :P
+
+          case MIDIMAP1 ... MIDIMAP32: {
             int midx = constrain(config_cursor - MIDIMAP1, 0, 31);
             HS::MidiMapEdit(midx);
             break;
           }
+
+          case GAMEPADMAP1 ... GAMEPADMAP32: {
+            int gpidx = constrain(config_cursor - GAMEPADMAP1, 0, 31);
+            HS::GamepadMapEdit(gpidx);
+            break;
+          }
+
+          default:
+            break;
         }
     }
 
@@ -1921,10 +1952,10 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
           HS::popup_tick = 0;
           select_mode = -1;
         }
-
         OC::ui.SetButtonIgnoreMask(event.mask);
         break;
       }
+
       if (HS::midi_edit) {
         if (event.control == OC::CONTROL_BUTTON_A) {
           mview = constrain(mview - 1, 0, MIDIMAP_MAX-1);
@@ -1943,6 +1974,26 @@ void AppQuadrants::HandleButtonEvent(const UI::Event &event) {
         OC::ui.SetButtonIgnoreMask(event.mask);
         break;
       }
+
+#ifdef USB_GAMEPAD
+      if (HS::gp_edit) {
+        if (event.control == OC::CONTROL_BUTTON_A) {
+          gpview = constrain(gpview - 1, 0, GAMEPAD_MAP_MAX - 1);
+          config_cursor = GAMEPADMAP1 + gpview;
+        } else if (event.control == OC::CONTROL_BUTTON_B) {
+          gpview = constrain(gpview + 1, 0, GAMEPAD_MAP_MAX - 1);
+          config_cursor = GAMEPADMAP1 + gpview;
+        } else if (event.control == OC::CONTROL_BUTTON_Z) {
+          frame.GamepadState.mapping[gpview].AutoLearn();
+        } else {
+          HS::gp_edit = 0;
+          HS::popup_tick = 0;
+          select_mode = -1;
+        }
+        OC::ui.SetButtonIgnoreMask(event.mask);
+        break;
+      }
+#endif
 
       if (event.control == OC::CONTROL_BUTTON_L ||
           event.control == OC::CONTROL_BUTTON_R)

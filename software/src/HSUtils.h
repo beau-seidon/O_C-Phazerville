@@ -103,6 +103,7 @@ namespace HS {
     CLOCK_POPUP, PRESET_POPUP,
     QUANTIZER_POPUP,
     MIDI_POPUP,
+    GAMEPAD_POPUP,
     MESSAGE_POPUP,
     ERROR_POPUP,
 
@@ -222,6 +223,10 @@ namespace HS {
   extern int q_edit;
   extern int midi_edit;
   extern uint8_t mview;
+#ifdef USB_GAMEPAD
+  extern int gp_edit;
+  extern uint8_t gpview;
+#endif
 
   extern peaks::MultistageEnvelope env_[DAC_CHANNEL_COUNT];
   extern util::TuringShiftRegister* turing_machine_[ADC_CHANNEL_COUNT];
@@ -277,8 +282,8 @@ namespace HS {
   void NudgeOctave(int ch, int dir);
   void NudgeScale(int ch, int dir);
   void QuantizerEdit(int ch);
-  void MidiMapEdit(int ch);
   void QEditEncoderMove(bool rightenc, int dir);
+  void MidiMapEdit(int ch);
   void MEditEncoderMove(bool rightenc, int dir);
   void DrawMidiMaps(int curpos);
   void DrawConfigRow(int row, int y, bool cur, bool editing);
@@ -286,6 +291,11 @@ namespace HS {
   void DrawPopup();
   void ToggleClockRun();
   void PokePopup(PopupType pop, const char* msg = nullptr);
+#ifdef USB_GAMEPAD
+  void GamepadMapEdit(int ch);
+  void GPEditEncoderMove(bool rightenc, int dir);
+  void DrawGamepadMaps(int curpos);
+#endif
 
   peaks::MultistageEnvelope& GetEnvelope(int index);
   util::TuringShiftRegister& GetTM(int index);

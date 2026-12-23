@@ -875,10 +875,48 @@ struct GamepadMapping : public GamepadMapSettings {
   GamepadMapping() {}
   ~GamepadMapping() {}
 
-  static constexpr size_t Size = 16; // Make this compatible with Packable
+  static constexpr size_t Size = 16;  // Make this compatible with Packable
 
   int16_t trigout_countdown;
   int output;
+
+   bool enabled(const GamePad* gp) const {
+     return (gamepad_input < gp->button_count + gp->axis_count) && (function != GP_NOOP);
+   }
+  const char* get_input(const GamePad* gp) const {
+    if (gamepad_input < gp->button_count) {
+      return gp->button_name[gamepad_input];
+    }
+    const int axis_idx = gamepad_input - gp->button_count;
+    if (axis_idx < gp->axis_count) {
+      return gp->axis_name[axis_idx];
+    }
+    return "N/A";
+  }
+  const char *get_function() const {
+    switch (function) {
+      default:
+      case GamepadFunctions::GP_NOOP:
+        return "None";
+        break;
+      case GamepadFunctions::GP_CV:
+        return "CV";
+        break;
+      case GamepadFunctions::GP_GATE:
+        return "Gate";
+        break;
+      case GamepadFunctions::GP_TRIG:
+        return "Trig";
+        break;
+      case GamepadFunctions::GP_LEARN:
+        return "Learn";
+        break;
+    }
+  }
+
+  void AutoLearn() {
+    function = GP_LEARN;
+  }
 
   void CVOut(int value) {
     output = value;
@@ -918,20 +956,20 @@ struct GamepadFrame {
     uint16_t vid = 0x0;
     uint16_t pid = 0x0;
 
-    int gamepad_type = 0; // UNKNOWN = 0, PS3, PS3_MOTION, PS4, XBOX, XBOX360W, XBOX360USB, XBOXONE, SpaceNav, SWITCH, SNES, N64, ATARI
+    int gamepad_type = 0;  // UNKNOWN = 0, PS3, PS3_MOTION, PS4, XBOX, XBOX360W, XBOX360USB, XBOXONE, SpaceNav, SWITCH, SNES, N64, ATARI
     bool connected = false;
 
     uint32_t button_mask = 0;
     int16_t axis[16];
 
-    uint32_t last_changed = 0; // used for param learning in JoyStyx
+    uint32_t last_changed = 0;  // used for param learning in JoyStyx
 
     bool set_rumble = false;
     bool set_leds = false;
 
     bool ps3_paired = false;
 
-    void Init() {
+    void Init() {  // TODO: check if mapping is custom in preset and block re-init if controller is same type
         for (int i = 0; i < GAMEPAD_MAP_MAX; ++i) {
             if (i > gamepad->button_count + gamepad->axis_count - 1) {
                 mapping[i].gamepad_input = 0;

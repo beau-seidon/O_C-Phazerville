@@ -35,6 +35,11 @@ namespace HS {
   int midi_edit = 0;
   uint8_t mview = 0;
 
+#ifdef USB_GAMEPAD
+  int gp_edit = 0;
+  uint8_t gpview = 0;
+#endif
+
   DigitalInputMap jump_trig_;
 
   util::SemitoneQuantizer input_quant[ADC_CHANNEL_COUNT];
@@ -242,7 +247,8 @@ namespace HS {
       }
     }
   }
-  // -----
+
+  // --- MIDI Helpers
   void MidiMapEdit(int ch) {
     mview = constrain(ch, 0, MIDIMAP_MAX - 1);
     midi_edit = 1;
@@ -308,58 +314,6 @@ namespace HS {
     int cury = 12 + (curpos / 8) * h;
     gfxIcon(curx, cury, LEFT_ICON);
   }
-  void DrawConfigRow(int row, int y, bool cur, bool editing) {
-    switch (row) {
-      case 0:
-        gfxPrint(1, y, "Trig Length:  ");
-        gfxPrint(trig_length);
-        gfxPrint("ms");
-        break;
-      case 1:
-        gfxPrint(1, y, "Screensaver:  ");
-        gfxPrint( ssmodes[screensaver_mode] );
-        break;
-      case 2:
-        gfxPrint(1, y, "Cursor wrap:  ");
-        gfxPrint(OC::Strings::off_on[cursor_wrap]);
-        break;
-      case 3: {
-        gfxPrint(1, y, "Jump Trig:");
-        gfxPrint(84, y, jump_trig_.InputName());
-        gfxPrint("  ");
-        gfxPrint(jump_trig_);
-        break;
-      }
-      case 4:
-        gfxPrint(1, y, "Pitch Bend:   ");
-        gfxPrint(frame.MIDIState.bend_range);
-        break;
-      case 5: {
-        const uint8_t pc_ch = frame.MIDIState.pc_channel;
-        gfxPrint(1, y, "MIDI-PC Ch:   ");
-        if (pc_ch == 0) gfxPrint("Omni");
-        else if (pc_ch <= 16) gfxPrint(pc_ch);
-        else gfxPrint("Off");
-        break;
-      }
-      case 6:
-        gfxPrint(1, y, "AutoMIDI-Out  ");
-        gfxPrint(OC::Strings::off_on[frame.autoMIDIOut]);
-        break;
-      case 7:
-        gfxPrint(1, y, "MIDI PolyMd:  ");
-        gfxPrint(midi_poly_mode_name[frame.MIDIState.poly_mode]);
-        break;
-
-
-      default: break;
-    }
-
-    if (cur) {
-      gfxIcon(73, y, RIGHT_ICON);
-      if (editing) gfxInvert(82, y - 1, 45, 10);
-    }
-  }
 
 #ifdef ARDUINO_TEENSY41
   void DrawMidiRouting(int cursor) {
@@ -422,12 +376,117 @@ namespace HS {
   }
 #endif
 
+  // --- HID Gamepad Helpers
+#ifdef USB_GAMEPAD
+  void GamepadMapEdit(int ch) {
+    gpview = constrain(ch, 0, GAMEPAD_MAP_MAX - 1);
+    gp_edit = 1;
+  }
+
+  enum GPEditCursor {
+    GPINPUT = 1,
+    GPFUNCTION,
+    GPTYPE,
+
+    GPEDITCURSOR_COUNT
+  };
+
+  void GPEditEncoderMove(bool rightenc, int dir) {
+    if (!rightenc) {
+      // left encoder moves gp_edit cursor
+      gp_edit = constrain(gp_edit + dir, 1, GPEDITCURSOR_COUNT - 1);
+    } else {
+      GamepadMapping &map = frame.GamepadState.mapping[gpview];
+      // right encoder is delegated
+      switch(gp_edit) {
+        case GPINPUT:  // input
+          map.gamepad_input = constrain(map.gamepad_input + dir, 0, GAMEPAD_MAP_MAX - 1);
+          break;
+        case GPFUNCTION:  // function
+          map.function = constrain(map.function + dir, GP_NOOP, GP_FUNC_LAST - 1);
+          break;
+        default: break;
+      }
+    }
+  }
+
+  void DrawGamepadMaps(int curpos) {
+    const int w = 16;
+    const int h = 13;
+    CVInputMap cv_;
+    gfxHeader("<   Gamepad Maps   >");
+    for (size_t gpidx = 0; gpidx < GAMEPAD_MAP_MAX; ++gpidx) {
+      cv_.SetHIDMap(gpidx);
+      int x = 1 + (gpidx % 8) * w;
+      int y = 12 + (gpidx / 8) * h;
+      gfxPos(x, y);
+      gfxPrint(cv_);
+      if (frame.GamepadState.mapping[gpidx].enabled(frame.GamepadState.gamepad))
+        gfxInvert(x, y, 9, 9);
+    }
+    int curx = 9 + (curpos % 8) * w;
+    int cury = 12 + (curpos / 8) * h;
+    gfxIcon(curx, cury, LEFT_ICON);
+  }
+#endif // end Gamepad
+
+  void DrawConfigRow(int row, int y, bool cur, bool editing) {
+    switch (row) {
+      case 0:
+        gfxPrint(1, y, "Trig Length:  ");
+        gfxPrint(trig_length);
+        gfxPrint("ms");
+        break;
+      case 1:
+        gfxPrint(1, y, "Screensaver:  ");
+        gfxPrint( ssmodes[screensaver_mode] );
+        break;
+      case 2:
+        gfxPrint(1, y, "Cursor wrap:  ");
+        gfxPrint(OC::Strings::off_on[cursor_wrap]);
+        break;
+      case 3: {
+        gfxPrint(1, y, "Jump Trig:");
+        gfxPrint(84, y, jump_trig_.InputName());
+        gfxPrint("  ");
+        gfxPrint(jump_trig_);
+        break;
+      }
+      case 4:
+        gfxPrint(1, y, "Pitch Bend:   ");
+        gfxPrint(frame.MIDIState.bend_range);
+        break;
+      case 5: {
+        const uint8_t pc_ch = frame.MIDIState.pc_channel;
+        gfxPrint(1, y, "MIDI-PC Ch:   ");
+        if (pc_ch == 0) gfxPrint("Omni");
+        else if (pc_ch <= 16) gfxPrint(pc_ch);
+        else gfxPrint("Off");
+        break;
+      }
+      case 6:
+        gfxPrint(1, y, "AutoMIDI-Out  ");
+        gfxPrint(OC::Strings::off_on[frame.autoMIDIOut]);
+        break;
+      case 7:
+        gfxPrint(1, y, "MIDI PolyMd:  ");
+        gfxPrint(midi_poly_mode_name[frame.MIDIState.poly_mode]);
+        break;
+      default: break;
+    }
+
+    if (cur) {
+      gfxIcon(73, y, RIGHT_ICON);
+      if (editing) gfxInvert(82, y - 1, 45, 10);
+    }
+  }
+
   void DrawMenuPopup(const int config_cursor) {
     enum ConfigCursor {
-        DELETE_PRESET,
-        LOAD_PRESET, SAVE_PRESET,
-        AUTO_SAVE,
-        CONFIG_DUMMY, // past this point goes full screen
+      DELETE_PRESET,
+      LOAD_PRESET, SAVE_PRESET,
+      AUTO_SAVE,
+      CONFIG_DUMMY,  // past this point goes full screen
     };
     int px = 73, py = 25, pw = 54, ph = 38;
     graphics.clearRect(px, py, pw, ph);
@@ -466,6 +525,7 @@ namespace HS {
         return;
 
       case MIDI_POPUP:
+      case GAMEPAD_POPUP:
         px = 14; py = 14;
         pw = 100; ph = 38;
         break;
@@ -593,6 +653,49 @@ namespace HS {
         gfxInvert(px, py, pw, ph);
         break;
       }
+      case GAMEPAD_POPUP: {
+        GamepadMapping& map = frame.GamepadState.mapping[gpview];
+
+        graphics.printf(
+          "Input: %s",
+          map.get_input(frame.GamepadState.gamepad)
+        );
+        graphics.setPrintPos(px + 5, py + 15);
+        graphics.printf(
+          "Funct: %s",
+          map.get_function()
+        );
+
+        if (gp_edit > 2) {
+          graphics.setPrintPos(px + 5, py + 25);
+          graphics.printf(
+            "V:%04X P:%04X",
+            frame.GamepadState.vid,
+            frame.GamepadState.pid
+          );
+        } else {
+          gfxIcon(px + 5, px + 25, PhzIcons::gamepad);
+          graphics.setPrintPos(px + 5 + 8, py + 25);
+          graphics.printf(
+            "Type: %s",
+            frame.GamepadState.gamepad->type_name
+          );
+        }
+
+        if (gp_edit) {
+          gfxIcon(px + 46, py + 10 * gp_edit + 1, UP_BTN_ICON);
+
+          // context clues at top/bottom of screen
+          gfxFooter("L:cursor     R:adjust");
+          graphics.clearRect(0, 0, 128, 10);
+          gfxHeader("A:Prev   G     B:Next");
+          gfxPrint(61, 1, gpview + 1);
+        }
+
+        gfxInvert(px, py, pw, ph);
+        break;
+      }
+
     }
   }
 
