@@ -953,6 +953,10 @@ struct GamepadFrame {
 
     const GamePad *gamepad = &UNKNOWN;
 
+    int mapping_profile_type = 0;
+    bool mapping_profile_valid = false;
+    bool mapping_data_loaded = false;
+
     uint16_t vid = 0x0;
     uint16_t pid = 0x0;
 
@@ -969,17 +973,30 @@ struct GamepadFrame {
 
     bool ps3_paired = false;
 
-    void Init() {  // TODO: check if mapping is custom in preset and block re-init if controller is same type
+    void Init() {
+        if (gamepad == &UNKNOWN || gamepad_type == 0) return;
+
+        const bool keep_mappings =
+            (mapping_profile_valid && mapping_profile_type == gamepad_type)
+            || (!mapping_profile_valid && mapping_data_loaded);
+
         for (int i = 0; i < GAMEPAD_MAP_MAX; ++i) {
-            if (i > gamepad->button_count + gamepad->axis_count - 1) {
-                mapping[i].gamepad_input = 0;
-                mapping[i].function = GP_NOOP;
-            } else {
-                mapping[i].gamepad_input = i;
-                mapping[i].function = (i < gamepad->button_count) ? GP_GATE : GP_CV;
+            if (!keep_mappings) {
+                if (i > gamepad->button_count + gamepad->axis_count - 1) {
+                    mapping[i].gamepad_input = 0;
+                    mapping[i].function = GP_NOOP;
+                } else {
+                    mapping[i].gamepad_input = i;
+                    mapping[i].function = (i < gamepad->button_count) ? GP_GATE : GP_CV;
+                }
             }
+            mapping[i].trigout_countdown = 0;
             mapping[i].output = 0;
         }
+
+        mapping_profile_type = gamepad_type;
+        mapping_profile_valid = true;
+        mapping_data_loaded = true;
     }
 };
 #endif

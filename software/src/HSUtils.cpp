@@ -653,6 +653,7 @@ namespace HS {
         gfxInvert(px, py, pw, ph);
         break;
       }
+#ifdef USB_GAMEPAD
       case GAMEPAD_POPUP: {
         GamepadMapping& map = frame.GamepadState.mapping[gpview];
 
@@ -695,7 +696,7 @@ namespace HS {
         gfxInvert(px, py, pw, ph);
         break;
       }
-
+#endif
     }
   }
 

@@ -176,7 +176,8 @@ public:
         // 1024+
         // ... check AudioAppletSubapp to be sure!
 
-        GAMEPAD_MAPS_KEY = 600,
+        GAMEPAD_MAPS_KEY = 600,  // +0..7: four mappings per key
+        GAMEPAD_PROFILE_KEY = 608,  // controller type owning the mapping set
 
         VERSION_KEY = 0xFFFF // 65535
     };
@@ -300,14 +301,23 @@ public:
 
 #ifdef USB_GAMEPAD
         // Global Gamepad Maps
-        for (size_t gpx = 0; gpx < GAMEPAD_MAP_MAX / 4; ++gpx) {
-          data = PackPackables(
-            frame.GamepadState.mapping[gpx * 4 + 0],
-            frame.GamepadState.mapping[gpx * 4 + 1],
-            frame.GamepadState.mapping[gpx * 4 + 2],
-            frame.GamepadState.mapping[gpx * 4 + 3]
+        if (frame.GamepadState.mapping_data_loaded) {
+          for (size_t gpidx = 0; gpidx < GAMEPAD_MAP_MAX / 4; ++gpidx) {
+            data = PackPackables(
+              frame.GamepadState.mapping[gpidx * 4 + 0],
+              frame.GamepadState.mapping[gpidx * 4 + 1],
+              frame.GamepadState.mapping[gpidx * 4 + 2],
+              frame.GamepadState.mapping[gpidx * 4 + 3]
+            );
+            PhzConfig::setValue(GAMEPAD_MAPS_KEY + gpidx, data);
+          }
+        }
+        if (frame.GamepadState.mapping_profile_valid) {
+          PhzConfig::setValue(GAMEPAD_PROFILE_KEY,
+            static_cast<uint64_t>(frame.GamepadState.mapping_profile_type)
           );
-          PhzConfig::setValue(GAMEPAD_MAPS_KEY + gpx, data);
+        } else {
+          PhzConfig::deleteKey(GAMEPAD_PROFILE_KEY);
         }
 #endif
 
@@ -478,17 +488,28 @@ public:
 
 #ifdef USB_GAMEPAD
         // Global Gamepad Maps
-        for (size_t gpx = 0; gpx < GAMEPAD_MAP_MAX / 4; ++gpx) {
-          if (!PhzConfig::getValue(GAMEPAD_MAPS_KEY + gpx, data))
+        size_t gpidx = 0;
+        for (; gpidx < GAMEPAD_MAP_MAX / 4; ++gpidx) {
+          if (!PhzConfig::getValue(GAMEPAD_MAPS_KEY + gpidx, data))
               break;
           UnpackPackables(data,
-            frame.GamepadState.mapping[gpx * 4 + 0],
-            frame.GamepadState.mapping[gpx * 4 + 1],
-            frame.GamepadState.mapping[gpx * 4 + 2],
-            frame.GamepadState.mapping[gpx * 4 + 3]
+            frame.GamepadState.mapping[gpidx * 4 + 0],
+            frame.GamepadState.mapping[gpidx * 4 + 1],
+            frame.GamepadState.mapping[gpidx * 4 + 2],
+            frame.GamepadState.mapping[gpidx * 4 + 3]
           );
         }
+        frame.GamepadState.mapping_data_loaded = (gpidx == GAMEPAD_MAP_MAX / 4);
+        frame.GamepadState.mapping_profile_valid = false;
+        if (frame.GamepadState.mapping_data_loaded &&
+            PhzConfig::getValue(GAMEPAD_PROFILE_KEY, data) &&
+            data > 0 && data <= 0x7FFFFFFFULL) {
+          frame.GamepadState.mapping_profile_type = static_cast<int>(data);
+          frame.GamepadState.mapping_profile_valid = true;
+        }
+        if (frame.GamepadState.connected) frame.GamepadState.Init();
 #endif
+
         // User Patterns aka Sequences
         for (size_t i = 0; i < OC::Patterns::PATTERN_USER_COUNT; ++i) {
           for (size_t step = 0; step < ARRAY_SIZE(OC::Pattern::notes); ++step) {
@@ -790,10 +811,11 @@ public:
           DrawMidiRouting(config_cursor - MIDI_THRU_SERIAL);
           break;
 
+#ifdef USB_GAMEPAD
         case GAMEPAD_MAPS_PAGE:
           DrawGamepadMaps(config_cursor - GAMEPADMAP1);
           break;
-
+#endif
         case SHOWHIDE_APPLETS:
           DrawAppletList();
           break;
